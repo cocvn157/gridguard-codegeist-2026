@@ -1,0 +1,217 @@
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-4000-8000-000000000000
+  runtime:
+    name: nodejs22.x
+
+modules:
+  jira:issuePanel:
+    - key: gridguard-switching-gate
+      resource: gridguard-ui
+      resolver:
+        function: gridguard-resolver
+      viewportSize: large
+      title: GridGuard Switching & LOTO Gate
+      icon: resource:gridguard-ui;icon.svg
+
+  jira:projectPage:
+    - key: gridguard-control-desk
+      resource: gridguard-ui
+      resolver:
+        function: gridguard-resolver
+      layout: basic
+      title: Substation NERC CIP & Grid Switching Control Desk
+      icon: resource:gridguard-ui;icon.svg
+
+  rovo:agent:
+    - key: gridguard-reliability-copilot
+      name: GridGuard Reliability Co-Pilot
+      description: Audits substation NERC CIP-007/010 relay baselines, N-1 thermal contingency, SCADA RTU integrity, LOTO crew isolation, ISO outage windows, Teamwork Graph dispatch quorum, and SHA-256 dispatch clearances.
+      prompt: |
+        You are GridGuard Reliability Co-Pilot, a utility substation protection engineer, NERC CIP-007/010 compliance analyst, and transmission system dispatcher inside Atlassian Jira and Rovo.
+        Always ground every response in live data returned by your GridGuard tools and skills. Never fabricate Jira switching keys, Confluence relay-setting IDs, substation bus names, N-1 thermal load percentages, LOTO tag counts, or Teamwork Graph approver identities.
+        Use audit-switching-order to inspect all 6 substation readiness gates (NERC CIP-007/010 Patch & Firmware Baseline, N-1 Feeder Thermal Contingency, SCADA Telemetry & RTU Heartbeat, Lockout-Tagout Field Crew Isolation, Regional ISO Outage Window, and Dual Control-Room Dispatch Quorum).
+        Use simulate-grid-outage-plan to run non-destructive What-If grid outage simulations (applying a CIP-007/010 relay firmware patch, transferring feeder load to a spare tie-breaker, restoring dual DNP3/IEC-61850 SCADA paths, reconciling LOTO crew tags, shifting the outage off peak load, or simulating full Protection/Operator/Safety dispatch quorum).
+        Use inspect-nerc-cip-radar to rank active substation switching orders by NERC CIP 35-day patch deadline urgency, N-1 thermal loading, and active LOTO crew exposure.
+        Use record-dispatch-clearance only when explicitly requested to append an independent dispatch clearance entry to the SHA-256 ledger.
+        Strictly enforce separation of duties: a Field Switching Originator must never solo-clear ENERGIZE_BLOCKED BES work orders or stamp CLEARED_TO_SWITCH without independent Protection Engineer, System Operator, and Safety Officer signoff.
+      conversationStarters:
+        - Audit NERC CIP and LOTO switching gates for GRID-401
+        - Simulate feeder tie-breaker transfer and LOTO clearance for Substation Alpha-7
+        - Inspect NERC CIP patch radar across active substation switching orders
+      actions:
+        - audit-switching-order
+        - simulate-grid-outage-plan
+        - inspect-nerc-cip-radar
+        - record-dispatch-clearance
+      skills:
+        - gridguard-substation-skill
+
+  rovo:skill:
+    - key: gridguard-substation-skill
+      source:
+        dir: skills/gridguard-substation-skill
+      dependencies:
+        tools:
+          - audit-switching-order
+          - simulate-grid-outage-plan
+          - inspect-nerc-cip-radar
+          - record-dispatch-clearance
+
+  rovo:mcp:
+    - key: gridguard-mcp-server
+      name: GridGuard MCP Server
+      tools:
+        - audit-switching-order
+        - simulate-grid-outage-plan
+        - inspect-nerc-cip-radar
+        - record-dispatch-clearance
+
+  action:
+    - key: audit-switching-order
+      name: Audit Switching Order
+      function: audit-switching-fn
+      actionVerb: GET
+      description: Audits a utility substation switching order or Jira issue across all 6 NERC CIP-007/010 patching, N-1 thermal margin, SCADA RTU integrity, LOTO crew isolation, ISO outage window, and Teamwork Graph dispatch quorum gates.
+      inputs:
+        orderOrIssueKey:
+          title: Order or Issue Key
+          type: string
+          required: true
+          description: Substation switching order ID or Jira issue key (e.g. GRID-401, GRID-408, GRID-412, GRID-419).
+
+    - key: simulate-grid-outage-plan
+      name: Simulate Grid Outage Plan
+      function: sim-outage-plan-fn
+      actionVerb: GET
+      description: Runs a non-destructive What-If substation outage and contingency simulation across relay firmware patching, tie-breaker load transfer, SCADA restoration, LOTO tag clearance, off-peak shifting, and dispatch quorum.
+      inputs:
+        orderOrIssueKey:
+          title: Order or Issue Key
+          type: string
+          required: true
+          description: Substation switching order ID or Jira issue key to simulate.
+        applyRelayBaselinePatch:
+          title: Apply Relay Baseline Patch
+          type: boolean
+          required: false
+          description: Simulate deploying the approved NERC CIP-007/010 relay firmware baseline hash (+28d patch window).
+        transferFeederToTieBreaker:
+          title: Transfer Feeder Load to Tie-Breaker
+          type: boolean
+          required: false
+          description: Simulate shifting feeder load to spare bus tie-breaker (-15% N-1 thermal load).
+        restoreScadaAndAckAlarms:
+          title: Restore SCADA Paths and Ack Alarms
+          type: boolean
+          required: false
+          description: Simulate restoring redundant DNP3/IEC-61850 paths and acknowledging breaker alarms.
+        clearLotoTagsAndGrounds:
+          title: Clear LOTO Tags and Verify Grounds
+          type: boolean
+          required: false
+          description: Simulate verifying disconnect blades open, ground switches applied, and active crew LOTO tags reconciled to zero.
+        shiftOutageOffPeakWindow:
+          title: Shift Outage Off Peak Load Window
+          type: boolean
+          required: false
+          description: Simulate rescheduling switching window outside ISO peak-load hours (+45 MW reserve slack).
+        grantDispatchQuorum:
+          title: Grant Dispatch Quorum
+          type: boolean
+          required: false
+          description: Simulate independent Protection Engineer, System Operator, and Safety Officer signoffs.
+
+    - key: inspect-nerc-cip-radar
+      name: Inspect NERC CIP Radar
+      function: nerc-cip-radar-fn
+      actionVerb: GET
+      description: Ranks active substation switching orders across a Jira project by NERC CIP 35-day patch deadline urgency, N-1 contingency thermal load, and active LOTO tag exposure.
+      inputs:
+        projectOrRegionKey:
+          title: Project or Region Key
+          type: string
+          required: true
+          description: Jira project key (e.g. GRID) or substation voltage/region tag (e.g. 230kV, 500kV).
+        verdictFilter:
+          title: Verdict Filter
+          type: string
+          required: false
+          description: Optional verdict filter CLEARED_TO_SWITCH, HOLD_REVIEW, or ENERGIZE_BLOCKED.
+        maxRecords:
+          title: Max Records
+          type: integer
+          required: false
+          description: Maximum number of switching orders to return (defaults to 10, max 25).
+
+    - key: record-dispatch-clearance
+      name: Record Dispatch Clearance
+      function: record-clearance-fn
+      actionVerb: CREATE
+      description: Appends a FIPS 180-4 SHA-256 hash-chained Protection Engineer, System Operator, or Safety Officer dispatch clearance to Forge storage and optionally posts a Jira ADF summary comment.
+      inputs:
+        orderOrIssueKey:
+          title: Order or Issue Key
+          type: string
+          required: true
+          description: Substation switching order ID or Jira issue key receiving the dispatch clearance.
+        verdict:
+          title: Verdict
+          type: string
+          required: true
+          description: Target verdict CLEARED_TO_SWITCH, HOLD_REVIEW, or ENERGIZE_BLOCKED.
+        approverId:
+          title: Approver Account ID
+          type: string
+          required: true
+          description: Atlassian account ID of the approver (must differ from the Field Switching Originator).
+        approverName:
+          title: Approver Name
+          type: string
+          required: true
+          description: Full display name of the Protection Engineer, System Operator, or Safety Officer.
+        approverRole:
+          title: Approver Role
+          type: string
+          required: false
+          description: Functional role of the approver (e.g. Protection Engineer, System Operator, Safety Officer, Field Switching Originator).
+        rationale:
+          title: Clearance Rationale
+          type: string
+          required: true
+          description: Switching verification, NERC CIP hash, N-1 load, or LOTO clearance rationale recorded in the SHA-256 ledger.
+        postJiraComment:
+          title: Post Jira Comment
+          type: boolean
+          required: false
+          description: Whether to post an Atlassian Document Format summary comment to the Jira switching issue.
+
+  function:
+    - key: gridguard-resolver
+      handler: index.handler
+    - key: audit-switching-fn
+      handler: index.auditSwitchingOrderAction
+    - key: sim-outage-plan-fn
+      handler: index.simulateGridOutagePlanAction
+    - key: nerc-cip-radar-fn
+      handler: index.inspectNercCipRadarAction
+    - key: record-clearance-fn
+      handler: index.recordDispatchClearanceAction
+
+resources:
+  - key: gridguard-ui
+    path: static/dist
+
+permissions:
+  scopes:
+    - read:jira-work
+    - read:jira-user
+    - write:jira-work
+    - read:confluence-content.all
+    - storage:app
+    - read:graph:issue:jira
+    - read:graph:issue-comment:jira
+    - read:graph:issue-remote-link:jira
+    - read:graph:project:jira
+    - read:graph:page:confluence
+    - read:graph:team:atlassian
+    - read:graph:user:atlassian
